@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Life Sim Engine | Client</title>
+    <style>
+        :root { --bg: #1e1e1e; --panel: #252526; --accent: #0e639c; --text: #d4d4d4; --green: #4caf50; --red: #f44336; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* LAYOUT */
+        .container { display: flex; width: 100%; max-width: 1200px; margin: 0 auto; background: var(--panel); box-shadow: 0 0 50px rgba(0,0,0,0.5); }
+        
+        /* SIDEBAR (Config & Stats) */
+        .sidebar { width: 350px; background: #2d2d2d; padding: 20px; border-right: 1px solid #3e3e42; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        .sidebar h2 { margin-top: 0; font-size: 1.2rem; color: #fff; }
+        
+        /* MAIN CHAT AREA */
+        .main { flex: 1; display: flex; flex-direction: column; position: relative; }
+        
+        /* CHAT WINDOW */
+        #chat-window { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        .msg { padding: 12px 16px; border-radius: 6px; max-width: 80%; line-height: 1.5; font-size: 0.95rem; }
+        .user-msg { align-self: flex-end; background: var(--accent); color: white; border-bottom-right-radius: 0; }
+        .ai-msg { align-self: flex-start; background: #3e3e42; color: #e0e0e0; border-bottom-left-radius: 0; border-left: 3px solid var(--green); }
+        
+        /* INPUT AREA */
+        .input-area { padding: 20px; background: #2d2d2d; border-top: 1px solid #3e3e42; display: flex; gap: 10px; }
+        input[type="text"] { flex: 1; padding: 12px; border-radius: 4px; border: 1px solid #3e3e42; background: #1e1e1e; color: white; outline: none; }
+        input[type="text"]:focus { border-color: var(--accent); }
+        
+        /* BUTTONS */
+        button { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; text-transform: uppercase; font-size: 0.8rem; transition: background 0.2s; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-primary:hover { background: #1177bb; }
+        .btn-success { background: var(--green); color: white; width: 100%; margin-top: 10px; }
+        .btn-success:hover { background: #43a047; }
+        .btn-disabled { background: #555; cursor: not-allowed; color: #aaa; }
+
+        /* CONFIG INPUTS */
+        label { display: block; font-size: 0.8rem; color: #aaa; margin-bottom: 5px; }
+        textarea { width: 100%; background: #1e1e1e; color: #9cdcfe; border: 1px solid #3e3e42; padding: 10px; font-family: monospace; font-size: 0.85rem; resize: vertical; min-height: 100px; }
+        
+        /* STATUS BAR */
+        .status-bar { padding: 5px 10px; font-size: 0.75rem; background: #007acc; color: white; display: flex; justify-content: space-between; align-items: center; }
+        .status-indicator { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 5px; }
+        .status-online { background: #0f0; box-shadow: 0 0 5px #0f0; }
+        .status-offline { background: #f00; }
+
+        /* ERROR TOAST */
+        #error-msg { display: none; background: var(--red); color: white; padding: 10px; border-radius: 4px; margin-bottom: 10px; font-size: 0.9rem; }
+        
+        /* METRIC CARDS */
+        .metric-card { background: #3e3e42; padding: 10px; border-radius: 4px; display: flex; justify-content: space-between; margin-bottom: 8px; border-left: 3px solid var(--accent); }
+        .metric-name { font-weight: bold; font-size: 0.85rem; }
+        .metric-val { color: #4fc1ff; font-family: monospace; font-weight: bold; }
+
+        /* HIDDEN ELEMENTS */
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="sidebar">
+        <h2>System Config</h2>
+        
+        <div id="error-msg"></div>
+
+        <div id="config-form">
+            <label>Backend Status</label>
+            <div style="margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+                <span id="backend-dot" class="status-indicator"></span>
+                <span id="backend-text" style="color: #aaa;">Checking...</span>
+            </div>
+
+            <label>Session ID</label>
+            <input type="text" id="session-id" value="game_v1" style="width: 100%; margin-bottom: 15px; padding: 8px;">
+
+            <label>World Lore (JSON)</label>
+            <textarea id="lore-json">
+{
+  "scenario": "A noir detective agency in 1940s New York.",
+  "characters": [
+    {
+      "name": "Detective Vance",
+      "appearance": "Weary, smokes too much.",
+      "personality": "Cynical but honest"
+    }
+  ],
+  "metric_definitions": [
+    {"name": "Clues", "description": "Evidence found."},
+    {"name": "Sanity", "description": "Mental stability."}
+  ],
+  "locations": ["Office", "Rainy Street"]
+}</textarea>
+            
+            <label style="margin-top: 15px;">Starting Metrics (JSON)</label>
+            <textarea id="metrics-json" style="min-height: 60px;">
+{ "Clues": 0, "Sanity": 100 }
+            </textarea>
+
+            <button id="start-btn" class="btn-success" onclick="startGame()">Start Simulation</button>
+        </div>
+
+        <div id="live-metrics" class="hidden">
+            <h3 style="border-bottom: 1px solid #555; padding-bottom: 5px; margin-bottom: 10px;">Live Stats</h3>
+            <div id="metrics-list"></div>
+            <button onclick="resetGame()" style="margin-top: 20px; background: #444; color: #fff; width: 100%;">Reset Config</button>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="status-bar">
+            <span>Life Sim Engine v1.0</span>
+            <span id="connection-status">Connecting...</span>
+        </div>
+
+        <div id="chat-window">
+            <div class="msg ai-msg">
+                System Ready. Please configure the world on the left and click <b>START</b>.
+            </div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Type your action..." onkeypress="handleEnter(event)" disabled>
+            <button id="send-btn" class="btn-primary btn-disabled" onclick="sendMessage()" disabled>SEND</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_BASE = "http://127.0.0.1:8000"; // Matches your Uvicorn port
+    let isConnected = false;
+
+    // --- 1. CHECK CONNECTION ON LOAD ---
+    window.onload = async () => {
+        try {
+            const res = await fetch(`${API_BASE}/`); // Health check
+            if (res.ok) {
+                setOnline(true);
+            } else {
+                setOnline(false);
+            }
+        } catch (e) {
+            setOnline(false);
+            showError("Could not connect to Backend. Is 'uvicorn' running?");
+        }
+    };
+
+    function setOnline(status) {
+        isConnected = status;
+        const dot = document.getElementById('backend-dot');
+        const text = document.getElementById('backend-text');
+        const bar = document.getElementById('connection-status');
+
+        if (status) {
+            dot.className = "status-indicator status-online";
+            text.innerText = "Online";
+            text.style.color = "#4caf50";
+            bar.innerText = "Connected";
+        } else {
+            dot.className = "status-indicator status-offline";
+            text.innerText = "Offline";
+            text.style.color = "#f44336";
+            bar.innerText = "Disconnected";
+        }
+    }
+
+    // --- 2. START GAME LOGIC ---
+    async function startGame() {
+        if (!isConnected) {
+            showError("Cannot start: Backend is Offline.");
+            return;
+        }
+
+        const btn = document.getElementById('start-btn');
+        btn.innerText = "Loading...";
+        
+        try {
+            const sessionId = document.getElementById('session-id').value;
+            // Parse JSON with error handling
+            let lore, metrics;
+            try {
+                lore = JSON.parse(document.getElementById('lore-json').value);
+                metrics = JSON.parse(document.getElementById('metrics-json').value);
+            } catch (jsonErr) {
+                throw new Error("Invalid JSON in config fields. Check your quotes and commas!");
+            }
+
+            // Prepare Payload
+            const payload = {
+                session_id: sessionId,
+                user_input: "Initialize Simulation",
+                world_lore: lore,
+                initial_metrics: metrics
+            };
+
+            // Call Backend
+            const res = await fetch(`${API_BASE}/chat`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+
+            if (!res.ok) {
+                 // Try to get error details
+                let detail = res.statusText;
+                try {
+                    const errorJson = await res.json();
+                    if(errorJson.detail) detail = JSON.stringify(errorJson.detail);
+                } catch(e) {}
+                throw new Error(`Server Error (${res.status}): ${detail}`);
+            }
+
+            const data = await res.json();
+
+            // SUCCESS: Switch UI
+            document.getElementById('config-form').classList.add('hidden');
+            document.getElementById('live-metrics').classList.remove('hidden');
+            
+            // Enable Chat - THIS IS THE PART THAT UNLOCKS THE BAR
+            document.getElementById('user-input').disabled = false;
+            document.getElementById('send-btn').disabled = false;
+            document.getElementById('send-btn').classList.remove('btn-disabled');
+            document.getElementById('user-input').focus();
+
+            // Show Response
+            addMessage("ai", data.message);
+            updateMetrics(data.current_metrics);
+
+        } catch (e) {
+            showError(e.message);
+            btn.innerText = "Start Simulation";
+        }
+    }
+
+    // --- 3. CHAT LOGIC ---
+    async function sendMessage() {
+        const input = document.getElementById('user-input');
+        const text = input.value.trim();
+        const sessionId = document.getElementById('session-id').value;
+
+        if (!text) return;
+
+        addMessage("user", text);
+        input.value = "";
+        
+        // Show loading state? Optional but nice.
+
+        try {
+            const res = await fetch(`${API_BASE}/chat`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    user_input: text
+                })
+            });
+
+            const data = await res.json();
+            addMessage("ai", data.message);
+            updateMetrics(data.current_metrics);
+
+        } catch (e) {
+            addMessage("ai", "⚠️ Error: Connection lost.");
+        }
+    }
+
+    // --- UI HELPERS ---
+    function addMessage(role, text) {
+        const chat = document.getElementById('chat-window');
+        const div = document.createElement('div');
+        div.className = `msg ${role}-msg`;
+        div.innerHTML = text.replace(/\n/g, "<br>");
+        chat.appendChild(div);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    function updateMetrics(metrics) {
+        const list = document.getElementById('metrics-list');
+        list.innerHTML = "";
+        for (const [key, val] of Object.entries(metrics)) {
+            const div = document.createElement('div');
+            div.className = "metric-card";
+            div.innerHTML = `<span class="metric-name">${key}</span> <span class="metric-val">${val}</span>`;
+            list.appendChild(div);
+        }
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('error-msg');
+        el.innerText = msg;
+        el.style.display = 'block';
+        // Auto hide after 5 seconds
+        setTimeout(() => el.style.display = 'none', 8000);
+    }
+
+    function handleEnter(e) {
+        if (e.key === "Enter") sendMessage();
+    }
+    
+    function resetGame() {
+        location.reload();
+    }
+</script>
+
+</body>
+</html>
