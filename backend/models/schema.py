@@ -22,6 +22,7 @@ class UserRequest(BaseModel):
     
     user_input: str
     
+    story_name: str
     # 3. Game Setup (OPTIONAL - Only sent on the very first turn)
     world_lore: Optional[LorePayload] = None
     # only first turn so optional
